@@ -4,6 +4,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from .admin_actions import AdminActionFinder
 from .charge_kills import ChargeKillClaimer
+from .dismounts import DismountFinder, MountHistory
 from .evidence import EvidenceCollector, RawDeath
 from .kill_builder import KillEventBuilder
 from .kill_event import KillEvent
@@ -45,13 +46,15 @@ class KillDecoder:
         tracker.add_respawn_ownership(deaths, local_slot)
         spawn_times = self._times_by_agent((spawn.agent, spawn.time_s) for spawn in evidence.spawn_messages)
         death_times = self._times_by_agent((death.victim_agent, death.time_s) for death in deaths)
-        HorseRiderSubstituter(RiderLinkHistory(packet_records), spawn_times, death_times).substitute(deaths)
-        builder = KillEventBuilder(ownership, scores, TeamHistory(evidence.team_spawns), evidence, spawn_times, death_times, self._namer, self._item_names)
+        links, teams = RiderLinkHistory(packet_records), TeamHistory(evidence.team_spawns)
+        HorseRiderSubstituter(links, spawn_times, death_times).substitute(deaths)
+        builder = KillEventBuilder(ownership, scores, teams, evidence, spawn_times, death_times, self._namer, self._item_names)
         events = builder.build(deaths)
         VolleyTeamkillEstimator(scores).apply(events)
         ChargeKillClaimer(scores, self._namer).apply(events)
         ScoreStepAssigner(scores).apply(events)
         TeamkillCrossChecker().apply(events)
+        DismountFinder(MountHistory(links, spawn_times, death_times), ownership, teams, self._namer).apply(events)
         return events, local_slot
 
     def _keep_flagged_deaths(self, evidence) -> List[RawDeath]:

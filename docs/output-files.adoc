@@ -53,7 +53,10 @@ Values above 26 draw no icon.
 | `kill` | Normal blow kill.
 | `no-blow death (mount?, not counted)` | Known killer but no blow data and no killfeed line (seen on video: horse deaths). Not counted in any total.
 | `horse death (player-owned mount)` | The victim agent is a player's horse. Not a player death; not counted in any total.
-| `AI/horse death` | The victim is a bot or unowned mount. Not a player death; counted as the killer's `ai_kills`.
+| `dismount` | A mounted player killed a horse somebody was riding. `victim` is the rider; `teamkill` is `yes` when the rider was on the killer's own team. Not a player death.
+| `dismount (killer on foot)` | The same, but the killer was not on a horse (infantry, artillery, a rider without a horse).
+| `loose horse death` | The horse had no rider: he had dismounted or was already dead.
+| `AI/horse death` | The victim is a bot, or a horse of which the capture does not say whether it was ridden (review flag `rider?`).
 | `world (team swap / left server)` | Killer-less death with weapon code 0 (shown as `headshot`). Confirmed for your own team swap; a player leaving the server looks the same, hence the clusters at the end of events. Your own disconnect death is not in the capture.
 | `self-inflicted: fall` | Killer = victim with weapon class 0. Score -1.
 | `self-inflicted: drowning` | Killer = victim with weapon class 23. Score -1.
@@ -76,6 +79,9 @@ are still provisional.
   `name-from-later-data(killer-from-score)` means the killer of a horse charge was taken from the score change.
 * `weapon?`: unknown weapon class, shown as `class N`.
 * `self`: self-inflicted death.
+* `rider?`: a dead horse; the capture does not say whether anybody rode it.
+* `killer-on-foot?`: a dismount by a killer whose spawn is not in the capture, so he may have been mounted.
+* `teamkill?(team unknown)`: a dismount where the team of the killer or the rider is not in the capture.
 * `teamkill?(score disagrees)`: the teams say one thing and the killer's score change the other (rare).
 * `teamkill?(burst)`: several kills by one player shared one scoreboard change. The number of teamkills among them is exact, which of them were teamkills is a guess (victims with the killer's regiment prefix first).
 * `runaway-horse`: a horse charge nobody rode and no score claims.
@@ -84,15 +90,23 @@ are still provisional.
 
 == Players file
 `kills` = kills minus teamkills over all non-warm-up rounds, like the scoreboard. `deaths` and `teamkills` cover the same
-rounds. `ai_kills` is bot kills.
+rounds. `ai_kills` is every horse (ridden or loose) and bot killed.
+
+`dismounts`:: Enemy horses killed under their rider while the player was mounted himself (cavalry against cavalry).
+`dismounts_on_foot`:: The same while the player was on foot.
+`team_dismounts`:: Ridden horses of the player's own team, mounted or on foot. In neither of the two columns above.
+`times_dismounted`:: How often the player's horse was killed under him, by anyone.
+
+The weapon of a dismount is not known: the server sends none for a horse. How the rider is found is described in
+link:how-it-works.adoc#dismounts[Dismounts].
 
 `score_at_capture_start`, `score_at_capture_end`:: Scoreboard values the server sends when you join and on every change.
 `score_gap`:: The scoreboard change minus what was recorded as kills and teamkills. 0 means nothing was missed; positive
 means score we did not see as kills (for example kills before you joined). Remaining gaps are normally 0 to +-2.
-Per round, four columns `R<n>(<kind>)_kills|_deaths|_teamkills|_score_gap`:: Per-round `kills` do *not* subtract
+Per round, six columns `R<n>(<kind>)_kills|_deaths|_teamkills|_score_gap|_dismounts|_times_dismounted`:: Per-round `kills` do *not* subtract
 teamkills (plain counts). Warm-up rounds keep their columns but are left out of the overall totals.
 
-Not counted in the totals: horse deaths, `no-blow death` rows, deaths of `(AI)` victims (those go to the killer's `ai_kills`),
+Not counted as kills or deaths: horse deaths, `no-blow death` rows, deaths of `(AI)` victims (those go to the killer's `ai_kills`),
 and admin deaths. A team swap (a killer-less death after which the player respawns) costs the player 1 point and is counted
 as such in `score_gap`, but is not a kill or a death. Leaving the server costs nothing.
 

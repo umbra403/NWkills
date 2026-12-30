@@ -1,4 +1,6 @@
 """The kind of a death."""
+from typing import Optional
+
 from ..events.kill_event import KillEvent
 
 BLOW_MODE = 2
@@ -10,12 +12,19 @@ class DeathClassifier:
 
     KILL = 'kill'
     AI_OR_HORSE_DEATH = 'AI/horse death'
+    DISMOUNT = 'dismount'
+    DISMOUNT_BY_FOOT = 'dismount (killer on foot)'
+    LOOSE_HORSE_DEATH = 'loose horse death'
     WORLD_DEATH = 'world (team swap / left server)'
     HORSE_DEATH = 'horse death (player-owned mount)'
     NO_BLOW_KNOWN_KILLER = 'no-blow death (mount?, not counted)'
     NO_BLOW_UNKNOWN_KILLER = 'non-blow death (leave/class change?)'
 
     def classify(self, event: KillEvent) -> str:
+        if event.mount == KillEvent.RIDDEN:
+            return self.DISMOUNT if event.killer_mounted else self.DISMOUNT_BY_FOOT
+        if event.mount == KillEvent.LOOSE:
+            return self.LOOSE_HORSE_DEATH
         if event.victim_slot is not None and event.victim_slot < 0:
             return self.AI_OR_HORSE_DEATH
         if event.killer_agent is not None and event.killer_agent < 0:
@@ -43,6 +52,19 @@ class DeathClassifier:
     @staticmethod
     def is_self_inflicted(death_type: str) -> bool:
         return death_type.startswith('self')
+
+    @classmethod
+    def dismount_measure(cls, death_type: str, is_teamkill: bool) -> Optional[str]:
+        """The players-file column that credits the killer of a ridden horse, or None for any other death."""
+        if death_type not in (cls.DISMOUNT, cls.DISMOUNT_BY_FOOT):
+            return None
+        if is_teamkill:
+            return 'team_dismounts'
+        return 'dismounts' if death_type == cls.DISMOUNT else 'dismounts_on_foot'
+
+    @classmethod
+    def is_horse_or_ai_death(cls, death_type: str) -> bool:
+        return death_type in (cls.AI_OR_HORSE_DEATH, cls.LOOSE_HORSE_DEATH, cls.DISMOUNT, cls.DISMOUNT_BY_FOOT)
 
     @staticmethod
     def is_uncounted_mount_death(death_type: str) -> bool:

@@ -74,8 +74,9 @@ class KillsCsvWriter:
 
 
 class PlayersCsvWriter:
-    FIXED_HEADER = ['player', 'kills', 'deaths', 'teamkills', 'ai_kills', 'score_at_capture_start', 'score_at_capture_end', 'score_gap']
-    PER_ROUND_COUNTS = ('kills', 'deaths', 'teamkills', 'score_gap')
+    FIXED_HEADER = ['player', 'kills', 'deaths', 'teamkills', 'ai_kills', 'score_at_capture_start', 'score_at_capture_end', 'score_gap',
+                    'dismounts', 'dismounts_on_foot', 'team_dismounts', 'times_dismounted']
+    PER_ROUND_COUNTS = ('kills', 'deaths', 'teamkills', 'score_gap', 'dismounts', 'times_dismounted')
 
     def write(self, path: str, tally: PlayerTally, score_gaps: ScoreGapReport, rounds: List[Round]) -> None:
         """Overall totals leave out warm-up rounds. kills = kills minus teamkills (like the scoreboard); the rows are sorted by that."""
@@ -92,6 +93,7 @@ class PlayersCsvWriter:
                 row = [name, tally.score(name, counted_rounds), tally.total(name, 'deaths', counted_rounds), tally.total(name, 'teamkills', counted_rounds),
                        tally.total(name, 'ai_kills', counted_rounds), score_gaps.first_score_by_player.get(name, ''), score_gaps.last_score_by_player.get(name, ''),
                        sum(gaps) if gaps else '']
+                row += [tally.total(name, measure, counted_rounds) for measure in ('dismounts', 'dismounts_on_foot', 'team_dismounts', 'times_dismounted')]
                 for round_, kind in columns:
                     if kind == 'score_gap':
                         row.append(score_gaps.gap_by_player_round[(name, round_.number)] if score_gaps.has_gap(name, round_.number) else '')

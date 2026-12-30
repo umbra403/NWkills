@@ -118,7 +118,8 @@ def death_message(victim: int, killer: int, weapon_class: int = 12, mode: int = 
     return (13, [victim + 1, killer + 1, weapon_class, mode, hit])
 
 
-def spawn_message(agent: int, owner_slot: int, team: int = 1, troop: int = 3, items=()):
-    """An agent spawn: fields after the peer are agent+1, owner+1, troop+1, team, 2 unused, the 11 loadout item ids (+1), then 5 unused."""
+def spawn_message(agent: int, owner_slot: int, team: int = 1, troop: int = 3, items=(), position=(0, 0, 0)):
+    """An agent spawn: fields after the peer are agent+1, owner+1, troop+1, team, 2 unused, the 11 loadout item ids (+1), then 5 more, the third of which is the
+    position (three 17-bit coordinates)."""
     loadout = [item + 1 for item in items] + [0] * (11 - len(items))
-    return (5, [agent + 1, owner_slot + 1, troop + 1, team, 0, 0] + loadout + [0] * 5)
+    return (5, [agent + 1, owner_slot + 1, troop + 1, team, 0, 0] + loadout + [0, 0, position[0] | position[1] << 17 | position[2] << 34, 0, 0])

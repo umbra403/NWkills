@@ -20,6 +20,12 @@ class KillReviewFlagger:
                 flags.append(role + '?')
         if event.score_contradicts_team and not self._score_baseline_is_from_an_earlier_round(event):
             flags.append('teamkill?(score disagrees)')              # the teams say one thing, the killer's score change the other
+        if event.mount == KillEvent.RIDER_UNKNOWN:
+            flags.append('rider?')                                   # a dead horse; whether anybody rode it is not in the capture
+        if event.killer_mount_unknown:
+            flags.append('killer-on-foot?')
+        if event.dismount_team_unknown:
+            flags.append('teamkill?(team unknown)')
         if event.runaway_horse:
             flags.append('runaway-horse')                            # the horse had no rider (link message), no kill credit
         if event.burst_guess:

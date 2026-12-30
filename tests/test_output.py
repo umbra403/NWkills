@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 import support
+from nwkills.events.kill_event import KillEvent
 from nwkills.analysis.player_tally import PlayerTally
 from nwkills.analysis.scoreboard import ScoreGapReport
 from nwkills.flagbearers import FlagbearerRow
@@ -81,12 +82,21 @@ class CsvWritersTest(unittest.TestCase):
         gaps.checked_slots_by_player_round[('Idle', 2)] = 1
         PlayersCsvWriter().write(self.path('p.csv'), tally, gaps, ROUNDS)
         rows = read_rows(self.path('p.csv'))
-        self.assertEqual(rows[0][:8], PlayersCsvWriter.FIXED_HEADER)
-        self.assertEqual(rows[0][8:12], ['R1(pre-live)_kills', 'R1(pre-live)_deaths', 'R1(pre-live)_teamkills', 'R1(pre-live)_score_gap'])
+        self.assertEqual(rows[0][:12], PlayersCsvWriter.FIXED_HEADER)
+        self.assertEqual(rows[0][12:18], ['R1(pre-live)_kills', 'R1(pre-live)_deaths', 'R1(pre-live)_teamkills', 'R1(pre-live)_score_gap',
+                                           'R1(pre-live)_dismounts', 'R1(pre-live)_times_dismounted'])
         self.assertEqual([row[0] for row in rows[1:]], ['P1', 'P2', 'Idle'])
         self.assertEqual(rows[1][1:8], ['3', '1', '0', '0', '0', '2', '1'])           # kills (live rounds only), deaths, teamkills, ai_kills, scores, gap
-        self.assertEqual(rows[1][8:16], ['1', '0', '0', '', '2', '1', '0', '1'])      # R1 then R2 columns: counts and the score gap
+        self.assertEqual(rows[1][12:24], ['1', '0', '0', '', '0', '0', '2', '1', '0', '1', '0', '0'])      # R1 then R2 columns: counts and the score gap
         self.assertEqual(rows[3][1:4], ['0', '0', '0'])
+
+    def test_dismounts_in_the_players_file(self):
+        tally = PlayerTally()
+        tally.add_events([kill_event(time_s, mount=KillEvent.RIDDEN, killer_mounted=True) for time_s in (10.0, 150.0)], TIMELINE)
+        PlayersCsvWriter().write(self.path('p.csv'), tally, ScoreGapReport(), ROUNDS)
+        with open(self.path('p.csv'), encoding='utf-8-sig', newline='') as players_file:
+            rows = {row['player']: row for row in csv.DictReader(players_file)}
+        self.assertEqual((rows['P1']['dismounts'], rows['P1']['R2(live)_dismounts'], rows['P2']['times_dismounted'], rows['P2']['deaths']), ('2', '1', '2', '0'))
 
     def test_warm_up_rounds_are_left_out_of_the_totals(self):
         rounds = [Round(1, 0.0, 100.0, 0, '', '', kind='warm-up'), Round(2, 100.0, 300.0, 0, '', '', kind='live')]

@@ -181,8 +181,26 @@ class RiderLinkHistoryTest(unittest.TestCase):
         self.assertEqual(RiderLinkHistory([record]).links_of(5), [(60.0, 8)])
 
     def test_spawn_order_in_the_first_30_seconds_means_nothing(self):
-        record = support.packet_record(10.0, messages=[support.spawn_message(8, 3, team=1), support.spawn_message(5, -1, team=0)])
-        self.assertFalse(RiderLinkHistory([record]).knows_horse(5))
+        record = support.packet_record(10.0, messages=[support.spawn_message(9, 4, position=(70, 0, 0)), support.spawn_message(8, 3, position=(90000, 5, 5)),
+                                                       support.spawn_message(5, -1, team=0, position=(20, 0, 0))])
+        self.assertEqual(RiderLinkHistory([record]).links_of(5), [(10.0, 9)])
+
+    def test_a_horse_far_from_every_rider_or_of_another_troop_has_no_rider(self):
+        for rider in (support.spawn_message(8, 3, position=(90000, 0, 0)), support.spawn_message(8, 3, troop=4)):
+            for time_s in (10.0, 60.0):
+                record = support.packet_record(time_s, messages=[rider, support.spawn_message(5, -1, team=0)])
+                self.assertFalse(RiderLinkHistory([record]).knows_horse(5))
+
+    def test_a_pair_split_over_two_packets(self):
+        records = [support.packet_record(60.0, messages=[support.spawn_message(8, 3)]), support.packet_record(60.1, messages=[support.spawn_message(5, -1, team=0)])]
+        self.assertEqual(RiderLinkHistory(records).links_of(5), [(60.1, 8)])
+
+    def test_message_order_beats_distance_after_the_start(self):
+        record = support.packet_record(60.0, messages=[support.spawn_message(9, 4), support.spawn_message(8, 3, position=(300, 0, 0)), support.spawn_message(5, -1, team=0)])
+        self.assertEqual(RiderLinkHistory([record]).links_of(5), [(60.0, 8)])
+
+    def test_the_horses_are_listed(self):
+        self.assertEqual(RiderLinkHistory([support.packet_record(40.0, links=[(5, 8)])]).horses(), [5])
 
     def test_an_unknown_horse(self):
         self.assertFalse(RiderLinkHistory([]).knows_horse(1))
