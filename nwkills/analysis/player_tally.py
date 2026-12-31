@@ -11,7 +11,7 @@ UNNAMED_KILLERS = ('?', '(AI)', '(world)')
 
 class PlayerTally:
     """Counts what the kills file shows. A death with an admin label, a death of a player's mount and a no-blow death are not counted; a
-    teamkill is counted as a teamkill and not as a kill."""
+    teamkill is counted as a teamkill and not as a kill. A dead horse is an ai_kill; when it was ridden it is a dismount too."""
 
     def __init__(self, classifier: DeathClassifier = None):
         self._classifier = classifier or DeathClassifier()
@@ -23,9 +23,14 @@ class PlayerTally:
             round_number = timeline.number_at(event.time_s)
             if event.admin_label or self._classifier.is_uncounted_mount_death(death_type):
                 continue
-            if death_type == DeathClassifier.AI_OR_HORSE_DEATH:
+            if self._classifier.is_horse_or_ai_death(death_type):
+                dismount = self._classifier.dismount_measure(death_type, bool(event.teamkill))
                 if event.killer not in UNNAMED_KILLERS:
                     self._bump(event.killer, 'ai_kills', round_number)
+                    if dismount:
+                        self._bump(event.killer, dismount, round_number)
+                if dismount and event.victim not in UNNAMED_KILLERS:
+                    self._bump(event.victim, 'times_dismounted', round_number)
                 continue
             if death_type == DeathClassifier.KILL and not event.teamkill and not event.runaway_horse:
                 self._bump(event.killer, 'kills', round_number)

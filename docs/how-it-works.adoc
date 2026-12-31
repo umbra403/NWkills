@@ -56,10 +56,11 @@ score check therefore compares each kill with the score change in a short window
 A horse can bump into a player and kill; the killfeed credits the player who rides it. The game's killfeed routine reads
 the rider from the killing horse agent, and the tool does the same:
 
-. A rider is spawned directly followed by its horse (owner none, team 0); this pairing gives the first rider.
+. A rider is spawned directly followed by its horse (owner none, team 0, same troop, nearly the same position); this pairing
+  gives the first rider. The agents listed when you connect are in no useful order; there the nearest rider of the same troop is taken.
 . A mount-link message (type 30) tells which agent rides which horse, and changes when someone mounts or dismounts.
 . The rider counts as gone when the link says no rider, the rider died after the link, or the rider respawned after it.
-. If the capture holds neither pairing nor link (the initial agent snapshot is unordered, so the first 30 s are ignored), the
+. If the capture holds neither pairing nor link, the
   one player whose score rises by 1 at that moment is taken (`name-from-later-data(killer-from-score)`): first within 0.5 s
   of the kill, then within 2.5 s, if the change is not explained by one of that player's own kills and all such changes
   belong to one player.
@@ -67,6 +68,16 @@ the rider from the killing horse agent, and the tool does the same:
   nobody's kill (the victim's death still counts). `(AI)` is shown if nothing is known.
 
 A dead rider still gets the score credit for the kill.
+
+[[dismounts]]
+== Dismounts
+The server announces the death of a horse with a killer but without a weapon, and the game shows no killfeed line for it. The
+rider comes from the same pairing and mount links as for horse charges:
+
+* Ridden: the horse has a rider at that moment who is still alive. The server says "nobody rides this horse" only about 3 s
+  after a rider died, so the rider's own death ends the ride. Horse and rider killed at the same moment count as ridden.
+* The killer is mounted when a living horse has him as its rider at that moment.
+* The teams of the killer and the rider (from their spawn messages) decide whether it was a teammate's horse.
 
 [[rounds]]
 == Rounds
@@ -107,7 +118,7 @@ the same event gave identical results. What can still differ, because one record
 
 * A mount or AI unit that was already alive before the later recording started: its owner is unknown there, so the row is
   `no-blow death (mount?, not counted)` with victim `(AI/mount, owner unknown)`, where the earlier recording has `(AI)` /
-  `AI/horse death`.
+  `AI/horse death` or a `dismount`.
 * `respawn_s` can differ by up to about 0.3 s; it is only filled when the next spawn of the same player is a spawn message.
 * Rounds that start before the later recording began are shorter there, and the last round ends at each recording's last packet.
 * Score columns come from score updates that only some packets carry, so they can differ for a few players.

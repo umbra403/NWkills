@@ -6,6 +6,7 @@ from nwkills.analysis.player_tally import PlayerTally
 from nwkills.analysis.review_flags import KillReviewFlagger
 from nwkills.analysis.scoreboard import ScoreChangeLedger, ScoreGapAnalyzer, ScoreboardHistory
 from nwkills.events.admin_actions import AdminAction
+from nwkills.events.kill_event import KillEvent
 from nwkills.roster import NameSighting, PlayerRoster
 from nwkills.rounds import Round, RoundTimeline
 from test_events_kills import kill_event
@@ -22,6 +23,12 @@ class DeathClassifierTest(unittest.TestCase):
 
     def test_the_death_of_an_agent_without_player_is_an_ai_death(self):
         self.assertEqual(self.classify(victim_slot=-1), DeathClassifier.AI_OR_HORSE_DEATH)
+
+    def test_horse_deaths(self):
+        self.assertEqual(self.classify(mount=KillEvent.RIDDEN, killer_mounted=True, mode=1), 'dismount')
+        self.assertEqual(self.classify(mount=KillEvent.RIDDEN, mode=1), 'dismount (killer on foot)')
+        self.assertEqual(self.classify(mount=KillEvent.LOOSE, victim_slot=-1, mode=1), 'loose horse death')
+        self.assertEqual(self.classify(mount=KillEvent.RIDER_UNKNOWN, victim_slot=-1, mode=1), DeathClassifier.AI_OR_HORSE_DEATH)
 
     def test_a_killer_less_death_is_the_world(self):
         self.assertEqual(self.classify(killer_agent=-1), DeathClassifier.WORLD_DEATH)
@@ -112,6 +119,10 @@ class KillReviewFlaggerTest(unittest.TestCase):
         self.assertEqual(self.flags(weapon='class 31'), ['weapon?'])
         self.assertEqual(self.flags(weapon='thrown axe (ico_axethrow)'), ['weapon?'])
 
+    def test_uncertain_dismounts_are_flagged(self):
+        self.assertEqual(self.flags(mount=KillEvent.RIDER_UNKNOWN), ['rider?'])
+        self.assertEqual(self.flags(mount=KillEvent.RIDDEN, killer_mount_unknown=True, dismount_team_unknown=True), ['killer-on-foot?', 'teamkill?(team unknown)'])
+
     def test_notes_from_the_decoder(self):
         self.assertEqual(self.flags(runaway_horse=True, burst_guess=True, late_sources=['killer']), ['runaway-horse', 'teamkill?(burst)', 'name-from-later-data(killer)'])
 
@@ -153,6 +164,13 @@ class PlayerTallyTest(unittest.TestCase):
         tally = self.tally([kill_event(10.0, victim_slot=-1, victim='(AI)')])
         self.assertEqual(tally.total('P1', 'ai_kills', [1]), 1)
         self.assertEqual(tally.names(), ['P1'])
+
+    def test_a_dead_horse_counts_by_who_rode_it_and_who_killed_it(self):
+        ridden = dict(mount=KillEvent.RIDDEN, mode=1)
+        tally = self.tally([kill_event(10.0, killer_mounted=True, **ridden), kill_event(11.0, **ridden), kill_event(12.0, killer_mounted=True, teamkill='yes', **ridden),
+                            kill_event(13.0, mount=KillEvent.LOOSE, mode=1, victim_slot=-1, victim='(AI)'), kill_event(14.0, victim='?', victim_slot=None, **ridden)])
+        self.assertEqual([tally.total('P1', key, [1]) for key in ('kills', 'teamkills', 'ai_kills', 'dismounts', 'dismounts_on_foot', 'team_dismounts')], [0, 0, 5, 1, 2, 1])
+        self.assertEqual((tally.total('P2', 'times_dismounted', [1]), tally.total('P2', 'deaths', [1]), tally.names()), (3, 0, ['P1', 'P2']))
 
     def test_unnamed_killers_get_no_ai_kills(self):
         self.assertEqual(self.tally([kill_event(10.0, victim_slot=-1, killer='?')]).names(), [])

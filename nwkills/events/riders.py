@@ -1,36 +1,31 @@
 """Who rides a horse: the client credits a horse's kill to its rider."""
 import collections
-from typing import DefaultDict, Dict, Iterable, List, Tuple
+from typing import DefaultDict, Dict, Iterable, List, Sequence, Tuple
 
 from .evidence import RawDeath
+from .spawn_pairs import SpawnPairFinder
 from .weapon_names import HORSE_CHARGE_CLASS
-
-AGENT_SPAWN_MESSAGE_TYPE = 5
-MINIMUM_SPAWN_VALUES = 22
-FIRST_RELIABLE_SPAWN_ORDER_S = 30.0
 
 
 class RiderLinkHistory:
     """horse agent -> [(time, rider agent or -1)], sorted by time. Sources: message type 30 (the server keeps the rider field of a horse current
-    with it) and the order of spawn messages: a rider is spawned together with its horse, so the rider's spawn message (it has an owner) is
-    followed directly by the horse's (no owner, team 0)."""
+    with it) and the spawn messages: a rider is spawned together with its horse (SpawnPairFinder)."""
 
-    def __init__(self, packet_records: Iterable[dict]):
+    def __init__(self, packet_records: Sequence[dict]):
         self._links: DefaultDict[int, List[Tuple[float, int]]] = collections.defaultdict(list)
         for record in packet_records:
             for horse, rider in record.get('links') or ():
                 self._links[horse].append((record['t'], rider))
-            spawns = [values for message_type, values, _widths in record['msgs']
-                      if message_type == AGENT_SPAWN_MESSAGE_TYPE and len(values) >= MINIMUM_SPAWN_VALUES and values[1] > 0]
-            for rider_spawn, horse_spawn in zip(spawns, spawns[1:]):
-                owner_of_rider, owner_of_horse, team_of_horse = rider_spawn[2], horse_spawn[2], horse_spawn[4]
-                if owner_of_rider > 0 and owner_of_horse == 0 and team_of_horse == 0 and record['t'] >= FIRST_RELIABLE_SPAWN_ORDER_S:       # the first 30 s list the agents already on the map in no useful order
-                    self._links[horse_spawn[1] - 1].append((record['t'], rider_spawn[1] - 1))
+        for time_s, horse, rider in SpawnPairFinder().find(packet_records):
+            self._links[horse].append((time_s, rider))
         for links in self._links.values():
             links.sort()
 
     def knows_horse(self, agent: int) -> bool:
         return agent in self._links
+
+    def horses(self) -> List[int]:
+        return list(self._links)
 
     def links_of(self, horse_agent: int) -> List[Tuple[float, int]]:
         return self._links[horse_agent]

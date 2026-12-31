@@ -71,9 +71,18 @@ class PlayerTotalsCalculatorTest(unittest.TestCase):
         table = PlayerTotalsCalculator(KILL_HEADERS, PLAYER_HEADERS, PLAYER_ROWS).compute(rows)
         self.assertEqual([row[0] for row in table.rows if row[1] != '0'], [])
 
+    def test_dismounts(self):
+        rows = [['1', 'live', 'A', 'B', '', 'dismount'], ['1', 'live', 'A', 'B', 'yes', 'dismount'], ['1', 'live', 'A', 'B', '', 'dismount (killer on foot)'],
+                ['1', 'live', 'A', '(AI)', '', 'loose horse death'], ['1', 'live', 'A', '?', '', 'dismount'], ['1', 'warm-up', 'A', 'B', '', 'dismount']]
+        table = PlayerTotalsCalculator(KILL_HEADERS, PLAYER_HEADERS, PLAYER_ROWS).compute(rows)
+        players = {row[0]: dict(zip(table.headers, row)) for row in table.rows}
+        a = players['A']
+        self.assertEqual([a[name] for name in ('kills', 'teamkills', 'ai_kills', 'dismounts', 'dismounts_on_foot', 'team_dismounts')], ['0', '0', '5', '2', '1', '1'])
+        self.assertEqual((players['B']['times_dismounted'], players['B']['deaths'], a['R1(live)_dismounts'], '?' in players), ('3', '0', '2', False))
+
     def test_no_kill_rows_give_the_fixed_columns_only(self):
         table = PlayerTotalsCalculator(KILL_HEADERS, PLAYER_HEADERS, PLAYER_ROWS).compute([])
-        self.assertEqual((len(table.headers), table.rows), (8, []))
+        self.assertEqual((len(table.headers), table.rows), (12, []))
 
 
 MULTIKILL_HEADERS = ['round', 'round_kind', 'time_s', 'mm:ss', 'killer', 'victim', 'weapon', 'teamkill', 'death_type', 'review']

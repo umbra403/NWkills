@@ -2,13 +2,14 @@
 import collections
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from ..analysis.death_classifier import DeathClassifier
 from .csv_tables import CsvTable
 
 NOT_COUNTED_PREFIXES = ('admin', 'horse death', 'no-blow death')
-AI_DEATH = 'AI/horse death'
 NO_PLAYER_NAMES = ('?', '(AI)', '(world)')
 SCOREBOARD_COLUMNS = ('score_at_capture_start', 'score_at_capture_end')
-ROUND_MEASURES = ('kills', 'deaths', 'teamkills', 'score_gap')
+ROUND_MEASURES = ('kills', 'deaths', 'teamkills', 'score_gap', 'dismounts', 'times_dismounted')
+DISMOUNT_TOTALS = ('dismounts', 'dismounts_on_foot', 'team_dismounts', 'times_dismounted')
 
 
 def parse_int(text) -> Optional[int]:
@@ -44,7 +45,7 @@ class _Counts:
 
 class PlayerTotalsCalculator:
     """Counting rules are the ones the converter uses for its own players file: admin slays, mount deaths and no-blow deaths are not counted;
-    AI deaths only credit the killer's ai_kills; a teamkill is not a kill. The columns that need the scoreboard (score at capture start and end,
+    horse and AI deaths only credit the killer's ai_kills and dismounts; a teamkill is not a kill. The columns that need the scoreboard (score at capture start and end,
     score_gap) come from the converter's players file, for the rounds that are included."""
 
     def __init__(self, kill_headers: Sequence[str], player_headers: Sequence[str], player_rows: Sequence[Sequence[str]]):
@@ -59,7 +60,7 @@ class PlayerTotalsCalculator:
         round_numbers = sorted(kinds, key=lambda text: (parse_int(text) is None, parse_int(text) or 0, text))
         players = counts.players | (set(self._converter_rows) if include_all_players else set())
         round_columns = [(number, measure) for number in round_numbers for measure in ROUND_MEASURES]
-        headers = ['player', 'kills', 'deaths', 'teamkills', 'ai_kills', 'score_at_capture_start', 'score_at_capture_end', 'score_gap']
+        headers = ['player', 'kills', 'deaths', 'teamkills', 'ai_kills', 'score_at_capture_start', 'score_at_capture_end', 'score_gap', *DISMOUNT_TOTALS]
         headers += ['%s_%s' % (round_label(number, kinds[number]), measure) for number, measure in round_columns]
         rows = [self._player_row(player, counts, kinds, round_columns, net_kills) for player in players]
         rows.sort(key=lambda row: (-int(row[1]), row[0].lower()))
@@ -76,11 +77,16 @@ class PlayerTotalsCalculator:
             kinds[round_number] = row[column['round_kind']]
             if death_type.startswith(NOT_COUNTED_PREFIXES):
                 continue
-            if death_type == AI_DEATH:
+            is_teamkill = row[column['teamkill']] != ''
+            if DeathClassifier.is_horse_or_ai_death(death_type):
+                dismount = DeathClassifier.dismount_measure(death_type, is_teamkill)
                 if killer not in NO_PLAYER_NAMES:
                     counts.add(killer, round_number, 'ai_kills')
+                    if dismount:
+                        counts.add(killer, round_number, dismount)
+                if dismount and victim not in NO_PLAYER_NAMES:
+                    counts.add(victim, round_number, 'times_dismounted')
                 continue
-            is_teamkill = row[column['teamkill']] != ''
             if death_type == 'kill' and not is_teamkill and killer != '(runaway horse)':
                 counts.add(killer, round_number, 'kills')
             counts.add(victim, round_number, 'deaths')
@@ -113,4 +119,5 @@ class PlayerTotalsCalculator:
                 per_round.append(str(self._value(counts, player, measure, net_kills, round_number)))
         converter_start, converter_end = (self._converter_cell(player, name) for name in SCOREBOARD_COLUMNS)
         return ([player, str(self._value(counts, player, 'kills', net_kills)), str(counts.get(player, 'deaths')), str(counts.get(player, 'teamkills')),
-                 str(counts.get(player, 'ai_kills')), converter_start, converter_end, str(sum(gaps)) if gaps else ''] + per_round)
+                 str(counts.get(player, 'ai_kills')), converter_start, converter_end, str(sum(gaps)) if gaps else '']
+                + [str(counts.get(player, measure)) for measure in DISMOUNT_TOTALS] + per_round)

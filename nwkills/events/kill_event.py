@@ -1,10 +1,14 @@
 """One kill (one row of the kills file)."""
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import ClassVar, List, Optional
 
 
 @dataclass
 class KillEvent:
+    RIDDEN: ClassVar[str] = 'ridden'
+    LOOSE: ClassVar[str] = 'loose'
+    RIDER_UNKNOWN: ClassVar[str] = 'rider unknown'
+
     time_s: float
     killer: object                          # a name, or '?', '(AI)', '(world)'
     victim: object
@@ -31,3 +35,7 @@ class KillEvent:
     runaway_horse: Optional[bool] = None
     score_contradicts_team: Optional[bool] = None
     admin_label: Optional[str] = None       # set when a server admin action caused this death ('admin slay', 'admin: slayed everyone', ...)
+    mount: Optional[str] = None             # the victim is a horse: RIDDEN (then `victim` is its rider), LOOSE or RIDER_UNKNOWN
+    killer_mounted: bool = False            # the killer of a ridden horse sat on a horse too
+    killer_mount_unknown: bool = False      # the killer's spawn is not in the capture, so 'on foot' is not certain
+    dismount_team_unknown: bool = False
